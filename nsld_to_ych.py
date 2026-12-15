@@ -4,7 +4,7 @@
 WARNING: only convert charts you made yourself. Do not use this tool to convert
 someone else's chart in order to re-upload it or share it without the creator's permission.
 DO NOT use this tool to convert official charts from Project Sekai.
-This project was coded with help from Claude. If you don't like that, don't use it.
+This project was coded with MILD help from Claude due to my lack of knowledge of Python. If you don't like that, don't use this tool. No one is forcing you.
 LIMITATION: only note divisions up to 16 are supported; finer divisions may not convert accurately.
 NOT SUPPORTED: this editor does NOT support any features of Dynamic Stages, or colored guides.
 
