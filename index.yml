@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NSLD → YCH Converter</title>
+<style>
+:root{--bg:#f6f5fb;--card:#fff;--fg:#1d1b2b;--mut:#6b6880;--line:#dcd9ea;--acc:#6c4cf0;--acc2:#fff;--ok:#1a8a4a;--err:#c0262d}
+@media(prefers-color-scheme:dark){:root{--bg:#14121f;--card:#1e1b2e;--fg:#ece9fa;--mut:#9a96b3;--line:#35314d;--acc:#8d74ff;--acc2:#10091f;--ok:#4cd388;--err:#ff6b72}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:20px}
+main{max-width:720px;margin:0 auto}h1{font-size:22px;margin:0 0 4px}p.s{color:var(--mut);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:34px 16px;text-align:center;cursor:pointer;color:var(--mut)}
+#drop.over{border-color:var(--acc);color:var(--fg)}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 3px}
+input[type=text],input[type=number]{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.row{grid-template-columns:1fr}}
+.chk{display:flex;gap:8px;align-items:center;margin:10px 0 0;color:var(--fg);font-size:14px}
+button{background:var(--acc);color:var(--acc2);border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.g{background:transparent;color:var(--acc);border:1px solid var(--line)}
+.warn{border-color:var(--err)}.warn b{color:var(--err)}.warn p{margin:6px 0 0}
+.item{border-top:1px solid var(--line);padding:12px 0}.item:first-child{border-top:0}
+.nm{font-weight:600;word-break:break-all}.st{font-size:13px;color:var(--mut);margin:4px 0 8px}.ok{color:var(--ok)}.er{color:var(--err)}
+small{color:var(--mut)}
+</style></head><body><main>
+<h1>NSLD → YCH Converter</h1>
+<p class="s">Converts Next SEKAI level data (.nsld, gzip or plain JSON) into Yume charts. Everything runs in your browser; nothing is uploaded.</p>
+<div class="card"><b>About this project</b><p style="margin:6px 0 0">This project was coded with MILD help from Claude. If you don't like that, don't use this tool. No one is forcing you.</p></div>
+<div class="card warn">
+ <b>⚠ Only convert charts you made yourself</b>
+ <p>This tool is for moving your own charts between formats. Do not use it to convert someone else's chart in order to re-upload it as your own or to share it without the creator's permission.</p>
+ <p><b style="color:var(--fg)">Do not use this tool to convert official charts from Project Sekai.</b></p>
+ <p><b style="color:var(--fg)">Limitation:</b> only note divisions up to 16 are supported. Charts that use finer divisions may not convert accurately.</p>
+ <p><b style="color:var(--fg)">Not supported:</b> this editor does NOT support any features of Dynamic Stages, or colored guides. Anything that relies on them will be lost or look different after conversion.</p>
+</div>
+<div class="card">
+ <div id="drop">Drop .nsld files here, or tap to choose<br><small>You can select several at once</small></div>
+ <input id="f" type="file" multiple hidden>
+</div>
+<div class="card">
+ <b>Chart info</b> <small>(applies to every file)</small>
+ <div class="row"><div><label>Title <small>(blank = file name)</small></label><input id="title" type="text"></div>
+ <div><label>Artist</label><input id="artist" type="text"></div></div>
+ <div class="row"><div><label>Designer</label><input id="designer" type="text"></div>
+ <div><label>Audio file name</label><input id="audio" type="text" placeholder="song.mp3"></div></div>
+ <div class="row"><div><label>Audio offset</label><input id="offset" type="number" value="0" step="any"></div>
+ <div><label>Template .ych <small>(optional: copies audio settings)</small></label><input id="tpl" type="file" accept=".ych,.json"></div></div>
+ <label class="chk"><input id="ts" type="checkbox" checked> Include time scale (speed) changes</label>
+ <label class="chk"><input id="mir" type="checkbox"> Mirror lanes left ↔ right</label>
+</div>
+<div class="card" id="out" hidden><div id="list"></div><div style="margin-top:10px"><button id="all" class="g" hidden>Download all</button></div></div>
+<p class="s"><small>Only divisions up to 16 are supported. Dynamic Stages and colored guides are not supported. Hold and guide easing (linear / ease in / ease out) is converted. Guides are converted as plain guides (yellow → critical, other colors → normal). Not carried over: slide ticks that sit beside a hold rather than on its path. Positions are rounded to whole lanes.</small></p>
+</main>
+<script>
+// ---- nsld -> ych core ----
+function nsldToYch(data, o) {
+  o = o || {};
+  const E = data.entities;
+  const V = E.map(e => { const m = {}; for (const x of e.data || []) m[x.name] = ('value' in x) ? x.value : x.ref; return m; });
+  const N = {}; E.forEach((e, i) => { if (e.name !== undefined) N[e.name] = i; });
+  const A = i => E[i].archetype;
+  const tick = b => Math.round(b * 480);
+  const mirror = !!o.mirror;
+  const D = mirror ? {0:'up',1:'right',2:'left'} : {0:'up',1:'left',2:'right'};
+  const st = {};
+  const bump = (k, n = 1) => { st[k] = (st[k] || 0) + n; };
+  const geo = i => {
+    const s = V[i].size; let lane = V[i].lane; if (mirror) lane = -lane;
+    const w = Math.max(1, Math.min(12, Math.floor(2 * s + 0.5)));
+    const l = Math.max(0, Math.min(12 - w, Math.floor(lane - s + 6 + 0.5)));
+    return [l, w];
+  };
+  const isGuideConn = i => !('activeHead' in V[i]) || ((V[N[V[i].head]].segmentKind || 0) >= 100);
+  const nxt = new Map(), inc = new Set();
+  E.forEach((e, i) => {
+    if (A(i) === 'Connector' && !isGuideConn(i)) {
+      const h = N[V[i].head], t = N[V[i].tail]; nxt.set(h, t); inc.add(t);
+    }
+  });
+  const CURVE = {2: 'easeIn', 3: 'easeOut'};
+  const curve = i => CURVE[V[i].connectorEase === undefined ? 1 : V[i].connectorEase] || 'linear';
+  const used = new Set(), notes = [];
+  for (const h of nxt.keys()) {
+    if (inc.has(h)) continue;
+    const path = [h];
+    while (nxt.has(path[path.length - 1])) path.push(nxt.get(path[path.length - 1]));
+    path.forEach(i => used.add(i));
+    const tl = path[path.length - 1];
+    const crit = A(h).startsWith('Critical') || V[h].segmentKind === 2;
+    const hT = tick(V[h]['#BEAT']), tT = tick(V[tl]['#BEAT']);
+    if (V[tl]['#BEAT'] <= V[h]['#BEAT']) {
+      const [l, w] = geo(h);
+      notes.push({tick: hT, lane: l, width: w, kind: 'tap', crit, flick: null}); bump('zero-length holds turned into taps'); continue;
+    }
+    const flick = A(tl).includes('Flick'), emptyT = A(tl) === 'AnchorNote', emptyH = A(h) === 'AnchorNote';
+    const nodes = [], seen = new Set();
+    path.forEach((i, k) => {
+      const t = tick(V[i]['#BEAT']); const [l, w] = geo(i);
+      if (k > 0 && k < path.length - 1 && (seen.has(t) || t <= hT || t >= tT)) return;
+      seen.add(t);
+      let nd;
+      if (k === 0) nd = {tick: t, lane: l, width: w, type: 'head', category: emptyH ? 'hidden' : 'slide'};
+      else if (k === path.length - 1) nd = {tick: t, lane: l, width: w, type: 'tail', category: emptyT ? 'hidden' : (flick && A(tl).includes('Trace') ? 'traceFlick' : flick ? 'flick' : 'slide')};
+      else if (A(i).includes('TickNote') && A(i) !== 'TransientHiddenTickNote') { nd = {tick: t, lane: l, width: w, type: 'visible', category: 'waypoint'}; bump('visible slide ticks'); }
+      else nd = {tick: t, lane: l, width: w, type: 'hidden', category: 'hidden'};
+      nd.curve = k < path.length - 1 ? curve(i) : 'linear';
+      if (nd.curve !== 'linear') bump('eased segments');
+      if (k === path.length - 1 && flick) nd.flickDir = D[V[tl].direction];
+      nodes.push(nd);
+    });
+    if (emptyT) bump('holds ending with no note'); if (emptyH) bump('holds starting with no note');
+    notes.push({kind: 'slide', crit, nodes, tailFlick: flick ? D[V[tl].direction] : null,
+      traceHead: A(h).includes('Trace'), traceTail: A(tl).includes('Trace')});
+  }
+
+  // guides: head / hidden control points / tail
+  const gnx = new Map(), ginc = new Set();
+  E.forEach((e, i) => { if (A(i) === 'Connector' && isGuideConn(i)) { const h = N[V[i].head], t = N[V[i].tail]; gnx.set(h, t); ginc.add(t); } });
+  for (const h of gnx.keys()) {
+    if (ginc.has(h)) continue;
+    const path = [h];
+    while (gnx.has(path[path.length - 1]) && !path.includes(gnx.get(path[path.length - 1]))) path.push(gnx.get(path[path.length - 1]));
+    const pts = []; let last = -1;
+    path.forEach(i => { const t = tick(V[i]['#BEAT']); if (t <= last) return; last = t; const [l, w] = geo(i); pts.push({tick: t, lane: l, width: w, curve: curve(i)}); });
+    if (pts.length < 2) { bump('degenerate guides skipped'); continue; }
+    pts[pts.length - 1].curve = 'linear';
+    pts.forEach((q, k) => { if (k === 0) { q.type = 'head'; q.category = 'guide'; } else if (k === pts.length - 1) { q.type = 'tail'; q.category = 'guideEnd'; } else { q.type = 'hidden'; q.category = 'guideHidden'; } });
+    notes.push({kind: 'guide', crit: V[h].segmentKind === 105, nodes: pts}); bump('guides');
+  }
+  E.forEach((e, i) => {
+    const a = A(i);
+    if (!a.endsWith('Note') || used.has(i)) return;
+    if (a === 'AnchorNote' || a === 'TransientHiddenTickNote' || a.includes('Head') || a.includes('Tail') || a.includes('TickNote')) {
+      if (a.includes('TickNote') && a !== 'TransientHiddenTickNote') bump('visible slide ticks skipped'); return; }
+    const [l, w] = geo(i); const tr = a.includes('Trace'), fl = a.includes('Flick');
+    const n = {tick: tick(V[i]['#BEAT']), lane: l, width: w, kind: 'tap', crit: a.startsWith('Critical'), flick: fl ? D[V[i].direction] : null};
+    if (tr) n.category = fl ? 'traceFlick' : 'trace';
+    notes.push(n);
+  });
+  notes.sort((a, b) => (a.tick !== undefined ? a.tick : a.nodes[0].tick) - (b.tick !== undefined ? b.tick : b.nodes[0].tick));
+  const bpms = E.map((e, i) => A(i) === '#BPM_CHANGE' ? {tick: tick(V[i]['#BEAT']), bpm: Math.round(V[i]['#BPM'] * 1000) / 1000} : null).filter(Boolean).sort((a, b) => a.tick - b.tick);
+  if (!bpms.length || bpms[0].tick !== 0) bpms.unshift({tick: 0, bpm: bpms.length ? bpms[0].bpm : 120});
+  let speeds = [{tick: 0, speed: 1}];
+  if (o.timescales !== false) {
+    let sp = E.map((e, i) => A(i) === '#TIMESCALE_CHANGE' ? {tick: tick(V[i]['#BEAT']), speed: Math.round(V[i]['#TIMESCALE'] * 10000) / 10000} : null).filter(Boolean).sort((a, b) => a.tick - b.tick);
+    sp = sp.filter((s, k) => k === 0 || s.tick !== sp[k - 1].tick);
+    if (sp.length) { if (sp[0].tick !== 0) sp.unshift({tick: 0, speed: 1}); speeds = sp; bump('time scale changes', speeds.length); }
+  }
+  const T = o.template || {};
+  const ych = Object.assign({
+    format: 'yume.chart', version: 1, title: '', artist: '', designer: '', audio: '', audioOffset: 0,
+    ticksPerBeat: 480, beatsPerMeasure: 4, barLengths: [],
+    audioAdjust: {leadAt: Date.now(), leadInSeconds: 2, gainDb: 0, at: Date.now()}
+  }, T, {title: o.title || T.title || '', artist: o.artist !== undefined && o.artist !== '' ? o.artist : (T.artist || ''),
+    designer: o.designer !== undefined ? o.designer : (T.designer || ''),
+    audio: o.audio !== undefined && o.audio !== '' ? o.audio : (T.audio || ''),
+    audioOffset: o.audioOffset !== undefined ? o.audioOffset : (T.audioOffset || 0),
+    bpms, speeds, notes});
+  const out = {}; for (const k of ['format','version','title','artist','designer','audio','audioOffset','ticksPerBeat','beatsPerMeasure','bpms','speeds','barLengths','audioAdjust']) out[k] = ych[k];
+  out.notes = notes;
+  bump('notes written', notes.length);
+  return {ych: out, stats: st};
+}
+async function readNsld(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let text;
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    text = await new Response(ds).text();
+  } else text = new TextDecoder().decode(buf);
+  const d = JSON.parse(text);
+  if (!d.entities) throw new Error('Not a level data file (no entities found)');
+  return d;
+}
+
+const $=id=>document.getElementById(id);let tpl=null;const results=[];
+$('tpl').onchange=async e=>{const f=e.target.files[0];tpl=null;if(!f)return;try{tpl=JSON.parse(await f.text());
+ if(!$('artist').value)$('artist').value=tpl.artist||'';if(!$('audio').value)$('audio').value=tpl.audio||'';if(tpl.designer&&!$('designer').value)$('designer').value=tpl.designer}catch(x){alert('Could not read template: '+x.message)}};
+const drop=$('drop');drop.onclick=()=>$('f').click();
+['dragenter','dragover'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>run([...e.dataTransfer.files]));$('f').onchange=e=>{run([...e.target.files]);e.target.value=''};
+function dl(r){const b=new Blob([JSON.stringify(r.ych)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=r.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+async function run(files){
+ $('out').hidden=false;
+ for(const f of files){
+  const item=document.createElement('div');item.className='item';$('list').appendChild(item);
+  const base=f.name.replace(/\.[^.]*$/,'');
+  try{
+   const d=await readNsld(f);
+   const r=nsldToYch(d,{title:$('title').value||base,artist:$('artist').value,designer:$('designer').value,audio:$('audio').value,
+     audioOffset:parseFloat($('offset').value)||0,timescales:$('ts').checked,mirror:$('mir').checked,template:tpl});
+   r.name=base+'.ych';results.push(r);
+   const s=Object.entries(r.stats).map(([k,v])=>v+' '+k).join(' · ');
+   item.innerHTML='<div class="nm"></div><div class="st"></div>';item.firstChild.textContent=r.name;item.children[1].textContent=s;
+   const b=document.createElement('button');b.textContent='Download';b.onclick=()=>dl(r);item.appendChild(b);
+  }catch(x){item.innerHTML='<div class="nm"></div><div class="st er"></div>';item.firstChild.textContent=f.name;item.children[1].textContent='Failed: '+x.message}
+ }
+ $('all').hidden=results.length<2;
+}
+$('all').onclick=async()=>{for(const r of results){dl(r);await new Promise(s=>setTimeout(s,400))}};
+</script></body></html>
