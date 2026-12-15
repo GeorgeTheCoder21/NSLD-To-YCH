@@ -7,13 +7,13 @@ Two versions with the same conversion logic:
 - **`nsld_to_ych.html`**: open in a browser, drop in files, download the results. Runs entirely locally; nothing is uploaded.
 - **`nsld_to_ych.py`**: command-line version. Needs only Python 3, no extra packages.
 
-## ⚠ Please read first
+## NOTE:
 
-- **Only convert charts you made yourself.** Do not use this tool to convert someone else's chart in order to re-upload it as your own, or to share it without the creator's permission.
+- **Only convert charts you made yourself.** Do **NOT** use this tool to convert someone else's chart in order to re-upload it as your own, or to share it without the creator's permission.
 - **Do not use this tool to convert official charts from Project Sekai.**
 - **Only divisions up to 16 are supported.** Finer divisions may not convert accurately.
-- **The editor does not support any features of Dynamic Stages, or colored guides.** Anything relying on them is lost or looks different after conversion.
-- **This project was coded with help from Claude.** If you don't like that, don't use it.
+- **The editor does not support any features of Dynamic Stages.** Anything relying on them will cause the conversion to break.
+- **This project was coded with MILD help from Claude due to my lack of knowledge of Python.** If you don't like that, don't use this tool. No one is forcing you.
 
 ## Usage
 
