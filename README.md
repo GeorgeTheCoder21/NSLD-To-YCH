@@ -5,6 +5,7 @@ Converts Next SEKAI level data (`.nsld`, gzip-compressed or plain JSON) into Yum
 Two versions with the same conversion logic:
 
 - **`nsld_to_ych.html`**: open in a browser, drop in files, download the results. Runs entirely locally; nothing is uploaded.
+- https://georgethecoder21.github.io/NSLD-To-YCH/
 - **`nsld_to_ych.py`**: command-line version. Needs only Python 3, no extra packages.
 
 ## NOTE:
